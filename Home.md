@@ -15,6 +15,8 @@ First off, let me personally apologize. Things were rushed. The codebase is not 
 
 These both communicate with the Cassandra database that stores everything.
 
+## Database
+
 ## scuttlebutt
 Scuttlebutt is a
 
@@ -49,6 +51,14 @@ First off, you might notice this "oai" line lying above all of the API endpoints
 ```rust
 #[oai(path = "/group", method = "delete")]
 ```
+
+Now, let's move onto the actual function signature: 
+```rust
+async fn delete_group(&self, auth: Authorization, id: Query<i64>) -> DeleteResponse
+```
+Taking an `Authorization` means that this request needs an authorization header, and `poem` will automatically run `api_checker()` before your function in order to parse it into a `Claims` struct. This object thus contains the ID of the logged in user, which is quite handy. That's what all of those `auth.0.id`s in the codebase are getting.
+
+Similarly, we see a `Query<i64>`, which specifies that the response expects an integer in the query. You can accessed this passed value in the function with `id.0`.
 
 We also see a `DeleteResponse` type returned from the model: these are defined in `responses.rs` (alongside the actual User/Group/Channel objects), and enable the generated Swagger documentation to document the response codes of the endpoint. Note that the doc comments here (and in the API endpoint) are actually captured by `poem` to be used in the final documentation.
 ```rust
@@ -89,7 +99,7 @@ for channel in group.channels {
 }
 self.db.delete_group(id.0).unwrap();
 ``` 
-This is 
+This is hopefully pretty straightforward. While we've spent this section going through an existing endpoint, these are essentially all of the pieces you need to make your own!
 
 # Why did you...
 ## ...make this godforsaken monstrosity of a trait?
@@ -153,6 +163,18 @@ pub trait Database: Sync + Send {
     fn set_thread(&self, id: i64, cid: i64) -> Result<()>;
 }
 ```
+Okay — I'm sorry. This is technically better than what was there before: raw database calls mixed in with logic that made things impossible to read. What we'd really want is a ORM to generate all of these functions for us behind the scenes, but the only one I could find for Cassandra was this very sketchy undocumented library called `catalytic`.
+
+Plus, the bonus here is that while there's way too many functions, almost all of the functions in the current codebase are self-documenting since they're short and call clearly-named functions.
+
+## ...make a Database trait that can only return Cassandra errors?
+Wasn't intentional. Please fix — see the corresponding issue.
+
+## ...shove the ID generation behind a global mutex??
+As mentioned earlier, `poem` doesn't let you have mutable state in your server, which is very sad. I've tried a lot of different strategies, but none work well, so I just took the performance penalty. See issue.
+
+## ...make it so all messages get sent to every user, then filtered out if they aren't meant to see it *after* they've received it???
+`chatterbox` was a *really* rushed job. Ideally we'd like to have a small service that logs open connections then creates specific channels (as in the thread communication primitive) for specific channels (the messaging feature).
 
 # Pitfalls 
 Here's a random list of quirks / pitfalls you want to be aware of 
