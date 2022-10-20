@@ -16,11 +16,33 @@ First off, let me personally apologize. Things were rushed. The codebase is not 
 These both communicate with the Cassandra database that stores everything.
 
 ## Database
+The backing tables mostly match the objects documented in `responses.rs`: 
+```
+CREATE TABLE bsk.users (id bigint PRIMARY KEY, name text, email text, hash text);
+```
+```
+CREATE TABLE bsk.groups (id bigint PRIMARY KEY, (id bigint PRIMARY KEY, name text, members set<bigint>, is_dm boolean, channels set<bigint>, admin set<bigint>, owner bigint);
+```
+```
+CREATE TABLE bsk.channels (id bigint PRIMARY KEY, group bigint, name text, members set<bigint>, private boolean);
+```
+```
+CREATE TABLE bsk.messages (channel bigint, id bigint, author bigint, content text, group bigint, thread bigint, PRIMARY KEY (channel, id)) WITH CLUSTERING ORDER BY (id DESC);"
+```
+The clustering order in the messages table is so that querying the first N rows of it will give the most recent N messages.
+
+There's also two internal tables used for looking up the groups/dms a user is a part of: 
+```
+CREATE TABLE bsk.user_groups (id bigint PRIMARY KEY, groups set<bigint>);
+```
+```
+CREATE TABLE bsk.user_dms (id bigint PRIMARY KEY, dms set<bigint>);
+```
 
 ## scuttlebutt
-Scuttlebutt is a
 
 ## chatterbox 
+
 
 # Anatomy of an Endpoint
 Let's take `DELETE /group` as an example: 
@@ -175,6 +197,3 @@ As mentioned earlier, `poem` doesn't let you have mutable state in your server, 
 
 ## ...make it so all messages get sent to every user, then filtered out if they aren't meant to see it *after* they've received it???
 `chatterbox` was a *really* rushed job. Ideally we'd like to have a small service that logs open connections then creates specific channels (as in the thread communication primitive) for specific channels (the messaging feature).
-
-# Pitfalls 
-Here's a random list of quirks / pitfalls you want to be aware of 
